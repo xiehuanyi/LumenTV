@@ -702,6 +702,9 @@
     });
     $("brandBtn").onclick = () => switchView("home");
     $("quickSearchBtn").onclick = () => switchView("search");
+    $("sponsorBtn").onclick = () => $("sponsorModal").classList.remove("hidden");
+    $("sponsorCloseBtn").onclick = () => closeModal("sponsorModal");
+    $("sponsorBackdrop").onclick = () => closeModal("sponsorModal");
     $("searchSubmitBtn").onclick = doSearch;
     $("searchInput").addEventListener("keydown", (e) => {
       if (e.key === "Enter") doSearch();
@@ -870,6 +873,7 @@
       } else if (e.key === "Escape") {
         closeModal("detailModal");
         closeModal("importModal");
+        closeModal("sponsorModal");
       }
     });
   }

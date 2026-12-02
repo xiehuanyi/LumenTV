@@ -47,16 +47,15 @@ go run . -web -addr 127.0.0.1:8080
 
 ## 赞赏与支持
 
-如果 **LumenTV** 对你有帮助，欢迎点一颗 **Star ⭐**，也可以请作者喝杯咖啡，支持项目持续维护与跨平台优化：
+如果 **LumenTV** 对你有帮助，欢迎点一颗 **Star ⭐**，也可以请作者喝杯咖啡：
 
 - **GitHub Sponsors**：点击仓库右上角的 **♡ Sponsor** 按钮
-- **微信 / 支付宝赞赏**：将你的收款码图片放入 `docs/sponsor-wechat.png` 和 `docs/sponsor-alipay.png` 后，即可直接在此展示：
+- **Buy Me a Coffee**：[buymeacoffee.com/bigersmaller](https://buymeacoffee.com/bigersmaller)
+- App 内点右上角 **♡** 也能直接扫码
 
-<!--
-| 微信赞赏 | 支付宝赞赏 |
+| 微信支付 | Buy Me a Coffee |
 | :---: | :---: |
-| <img src="docs/sponsor-wechat.png" width="200" alt="微信赞赏" /> | <img src="docs/sponsor-alipay.png" width="200" alt="支付宝赞赏" /> |
--->
+| <img src="docs/sponsor-wechat.png" width="200" alt="微信支付赞赏码" /> | <img src="docs/sponsor-bmc.png" width="200" alt="Buy Me a Coffee" /> |
 
 ## 免责声明
 
