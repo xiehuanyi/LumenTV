@@ -191,6 +191,7 @@ button, input, textarea {
 /* Apple TV Top 10 排行榜卡片 */
 .card-top10 {
   flex: 0 0 248px;
+  width: 248px;
   display: flex;
   align-items: flex-end;
   position: relative;
@@ -483,9 +484,16 @@ button, input, textarea {
 /* 卡片（Apple TV 悬浮放大动效） */
 .card {
   flex: 0 0 182px;
+  width: 182px;
+  min-width: 0;
   scroll-snap-align: start;
   cursor: pointer;
   transition: transform 0.32s var(--ease);
+}
+
+.card > div {
+  width: 100%;
+  min-width: 0;
 }
 
 .card:hover {
@@ -551,6 +559,7 @@ button, input, textarea {
 /* 继续观看 16:9 横卡 */
 .card-wide {
   flex: 0 0 288px;
+  width: 288px;
 }
 
 .card-wide .card-poster {
