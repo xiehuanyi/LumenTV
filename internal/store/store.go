@@ -43,10 +43,15 @@ type HistoryItem struct {
 	UpdatedAt   int64   `json:"updated_at"`
 }
 
+type Settings struct {
+	TMDBKey string `json:"tmdb_key"`
+}
+
 type Data struct {
 	Sources   []Source               `json:"sources"`
 	Favorites map[string]Favorite    `json:"favorites"`
 	History   map[string]HistoryItem `json:"history"`
+	Settings  Settings               `json:"settings"`
 }
 
 type Store struct {
@@ -175,5 +180,18 @@ func (s *Store) DeleteHistory(key string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.data.History, key)
+	return s.saveLocked()
+}
+
+func (s *Store) GetSettings() Settings {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.data.Settings
+}
+
+func (s *Store) SaveSettings(cfg Settings) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.data.Settings = cfg
 	return s.saveLocked()
 }

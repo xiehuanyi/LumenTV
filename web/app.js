@@ -49,7 +49,9 @@
     idleTimer: null,
     heroItems: [],
     heroIdx: 0,
-    heroTimer: null
+    heroTimer: null,
+    discover: null,
+    tmdbKey: ""
   };
 
   const $ = (id) => document.getElementById(id);
@@ -141,40 +143,57 @@
     }
     state.heroIdx = ((idx % items.length) + items.length) % items.length;
     const item = items[state.heroIdx];
-    const favLabel = isFav(item.key) ? "✓ 已在片单" : "+ 加入片单";
+    const isWideHero = Boolean(item.backdrop);
+    hero.classList.toggle("hero-backdrop", isWideHero);
+
+    const bgUrl = isWideHero ? item.backdrop : item.poster;
+    const favKey = item.key || item.id;
+    const favLabel = isFav(favKey) ? "✓ 已在片单" : "+ 加入片单";
     const dotsHTML = items.length > 1
       ? `<div class="hero-dots">${items.map((_, i) => `<button class="hero-dot ${i === state.heroIdx ? "active" : ""}" data-idx="${i}"></button>`).join("")}</div>`
       : "";
 
+    const badgeParts = [
+      item.category || item.source_name || "精选",
+      item.rating ? `★ ${item.rating}` : "",
+      item.year || "",
+      item.remarks || ""
+    ].filter(Boolean);
+
     hero.innerHTML = `
-      <div class="hero-bg" style="background-image:url('${proxyImg(item.poster)}'), url('${item.poster || ""}')"></div>
+      <div class="hero-bg" style="background-image:url('${proxyImg(bgUrl)}'), url('${bgUrl || ""}')"></div>
       <div class="hero-inner">
         <div class="hero-body">
-          <div class="hero-badge">
-            <span>${escapeHTML(item.source_name || "精选")}</span>
-            ${item.year ? `<span>· ${escapeHTML(item.year)}</span>` : ""}
-            ${item.remarks ? `<span>· ${escapeHTML(item.remarks)}</span>` : ""}
-          </div>
+          <div class="hero-badge">${badgeParts.map((p) => `<span>${escapeHTML(p)}</span>`).join("<span>·</span>")}</div>
           <h1 class="hero-title">${escapeHTML(item.title)}</h1>
-          <p class="hero-desc">${escapeHTML(item.blurb || "点击立即观看，享受影院级流畅播放体验。")}</p>
+          <p class="hero-desc">${escapeHTML(item.overview || item.blurb || "点击立即观看，自动聚合你的全部影视源。")}</p>
           <div class="hero-actions">
             <button class="btn-primary" id="heroPlayBtn">▶ 立即播放</button>
             <button class="btn-glass" id="heroFavBtn">${favLabel}</button>
             <button class="btn-glass" id="heroInfoBtn">详情</button>
           </div>
         </div>
-        <div class="hero-poster-wrap" id="heroPosterCard">
-          <img src="${proxyImg(item.poster)}" alt="${escapeHTML(item.title)}" />
-        </div>
+        ${isWideHero ? "" : `<div class="hero-poster-wrap" id="heroPosterCard"><img src="${proxyImg(item.poster)}" alt="${escapeHTML(item.title)}" /></div>`}
       </div>
       ${dotsHTML}
     `;
-    attachImgFallback(hero.querySelector("#heroPosterCard img"), item.poster, item.title);
-    $("heroPosterCard").onclick = () => openDetail(item);
-    $("heroPlayBtn").onclick = () => openAndPlay(item, 0);
-    $("heroInfoBtn").onclick = () => openDetail(item);
+    if (!isWideHero) {
+      attachImgFallback(hero.querySelector("#heroPosterCard img"), item.poster, item.title);
+      $("heroPosterCard").onclick = () => openSmartDetail(item);
+    }
+    $("heroPlayBtn").onclick = () => openSmartDetail(item, true);
+    $("heroInfoBtn").onclick = () => openSmartDetail(item, false);
     $("heroFavBtn").onclick = async () => {
-      await toggleFav(item);
+      await toggleFav({
+        key: favKey,
+        source_id: item.source_id || item.provider || "meta",
+        source_name: item.source_name || item.category || "精选",
+        vod_id: item.vod_id || item.id || item.title,
+        title: item.title,
+        poster: item.poster,
+        year: item.year || "",
+        remarks: item.rating ? `★ ${item.rating}` : (item.remarks || "")
+      });
       renderHero(state.heroIdx);
     };
     hero.querySelectorAll(".hero-dot").forEach((d) => {
@@ -196,19 +215,26 @@
     }
   }
 
-  function createPosterCard(item) {
+  function createPosterCard(item, opts = {}) {
     const div = document.createElement("div");
-    div.className = "card";
+    const isTop10 = Boolean(opts.rank);
+    const isWide = opts.style === "wide" && item.backdrop;
+    div.className = "card" + (isWide ? " card-wide" : "") + (isTop10 ? " card-top10" : "");
+    const imgUrl = isWide ? item.backdrop : item.poster;
     div.innerHTML = `
-      <div class="card-poster">
-        <img loading="lazy" src="${proxyImg(item.poster)}" alt="${escapeHTML(item.title)}" />
-        ${item.remarks ? `<span class="card-tag">${escapeHTML(item.remarks)}</span>` : ""}
+      ${isTop10 ? `<div class="top10-rank">${opts.rank}</div>` : ""}
+      <div style="width:100%">
+        <div class="card-poster">
+          <img loading="lazy" src="${proxyImg(imgUrl)}" alt="${escapeHTML(item.title)}" />
+          ${item.rating ? `<span class="rating-pill">★ ${escapeHTML(item.rating)}</span>` : ""}
+          ${item.remarks ? `<span class="card-tag">${escapeHTML(item.remarks)}</span>` : ""}
+        </div>
+        <div class="card-title">${escapeHTML(item.title)}</div>
+        <div class="card-meta">${escapeHTML([item.year, item.category || item.source_name].filter(Boolean).join(" · "))}</div>
       </div>
-      <div class="card-title">${escapeHTML(item.title)}</div>
-      <div class="card-meta">${escapeHTML([item.year, item.source_name].filter(Boolean).join(" · "))}</div>
     `;
-    attachImgFallback(div.querySelector("img"), item.poster, item.title);
-    div.onclick = () => openDetail(item);
+    attachImgFallback(div.querySelector("img"), imgUrl, item.title);
+    div.onclick = () => openSmartDetail(item, false);
     return div;
   }
 
@@ -262,49 +288,138 @@
     return "精选推荐";
   }
 
+  function buildShelf(title, items, style = "poster") {
+    const shelf = document.createElement("div");
+    shelf.className = "shelf";
+    shelf.innerHTML = `
+      <div class="shelf-header">
+        <h2>${escapeHTML(title)}</h2>
+        <div class="shelf-nav">
+          <button class="shelf-arrow prev" aria-label="向左">‹</button>
+          <button class="shelf-arrow next" aria-label="向右">›</button>
+        </div>
+      </div>
+      <div class="rail"></div>
+    `;
+    const rail = shelf.querySelector(".rail");
+    items.forEach((it, idx) => {
+      rail.appendChild(createPosterCard(it, style === "top10" ? { rank: idx + 1 } : { style }));
+    });
+    shelf.querySelector(".prev").onclick = () => rail.scrollBy({ left: -780, behavior: "smooth" });
+    shelf.querySelector(".next").onclick = () => rail.scrollBy({ left: 780, behavior: "smooth" });
+    return shelf;
+  }
+
   function renderHomeShelves() {
     const wrap = $("homeShelves");
     wrap.innerHTML = "";
-    const items = state.homeItems.length ? state.homeItems : DEMO_ITEMS;
 
+    const disc = state.discover;
+    if (disc && disc.hero && disc.hero.length) {
+      state.heroItems = disc.hero;
+      renderHero(0);
+      resetHeroTimer();
+
+      if (disc.top10 && disc.top10.length) {
+        wrap.appendChild(buildShelf("今日 Top 10", disc.top10, "top10"));
+      }
+      (disc.shelves || []).forEach((sh) => {
+        if (sh.items && sh.items.length) {
+          wrap.appendChild(buildShelf(sh.title, sh.items, sh.style || "poster"));
+        }
+      });
+      return;
+    }
+
+    const items = state.homeItems.length ? state.homeItems : DEMO_ITEMS;
     state.heroItems = items.filter((it) => it.poster).slice(0, 6);
     if (!state.heroItems.length) state.heroItems = items.slice(0, 3);
     renderHero(0);
     resetHeroTimer();
 
-    const shelves = [];
-    shelves.push(["最新上线", items.slice(0, 24)]);
-
+    wrap.appendChild(buildShelf("最新上线", items.slice(0, 24), "poster"));
     const order = ["热门电影", "精选剧集", "人气动漫", "综艺娱乐", "精选推荐"];
     const buckets = new Map(order.map((k) => [k, []]));
-    items.forEach((it) => {
-      const ch = classifyChannel(it);
-      buckets.get(ch).push(it);
-    });
+    items.forEach((it) => buckets.get(classifyChannel(it)).push(it));
     order.forEach((name) => {
       const list = buckets.get(name);
-      if (list && list.length >= 2) shelves.push([name, list.slice(0, 24)]);
+      if (list && list.length >= 2) wrap.appendChild(buildShelf(name, list.slice(0, 24), "poster"));
     });
+  }
 
-    shelves.forEach(([title, list]) => {
-      const shelf = document.createElement("div");
-      shelf.className = "shelf";
-      shelf.innerHTML = `
-        <div class="shelf-header">
-          <h2>${escapeHTML(title)}</h2>
-          <div class="shelf-nav">
-            <button class="shelf-arrow prev" aria-label="向左">‹</button>
-            <button class="shelf-arrow next" aria-label="向右">›</button>
-          </div>
+  async function openSmartDetail(item, autoPlay = false) {
+    if (item.source_id && item.source_id !== "meta" && item.source_id !== "douban" && item.source_id !== "tmdb") {
+      if (autoPlay && item.episodes && item.episodes.length) {
+        startPlayer(item, 0, 0);
+      } else {
+        await openDetail(item);
+      }
+      return;
+    }
+
+    // 元数据条目（豆瓣/TMDB）：自动并发聚合本地导入的所有 MacCMS 播放源
+    $("detailContent").innerHTML = `
+      <div class="detail-grid">
+        <img class="detail-poster" id="smartDetailPoster" src="${proxyImg(item.poster)}" alt="${escapeHTML(item.title)}" />
+        <div>
+          <h2 class="detail-title">${escapeHTML(item.title)}</h2>
+          <div class="detail-meta">${escapeHTML([item.rating ? "★ " + item.rating : "", item.year, item.category].filter(Boolean).join(" · "))}</div>
+          <div class="detail-blurb">${escapeHTML(item.overview || "正在从你配置的影视源中并发匹配高清线路...")}</div>
+          <div id="smartSourceStatus" class="status-hint">正在多源并发搜片...</div>
+          <div id="smartSourceTabs" class="source-tabs"></div>
+          <div id="smartEpGrid" class="ep-grid"></div>
         </div>
-        <div class="rail"></div>
-      `;
-      const rail = shelf.querySelector(".rail");
-      list.forEach((it) => rail.appendChild(createPosterCard(it)));
-      shelf.querySelector(".prev").onclick = () => rail.scrollBy({ left: -760, behavior: "smooth" });
-      shelf.querySelector(".next").onclick = () => rail.scrollBy({ left: 760, behavior: "smooth" });
-      wrap.appendChild(shelf);
+      </div>
+    `;
+    attachImgFallback($("smartDetailPoster"), item.poster, item.title);
+    $("detailModal").classList.remove("hidden");
+
+    const res = await api(`/api/search?q=${encodeURIComponent(item.title)}`);
+    const matches = (res.items || []).filter((m) => m.episodes && m.episodes.length > 0);
+    if (!matches.length) {
+      $("smartSourceStatus").textContent = state.sources.length
+        ? `未在当前启用的影视源中搜到「${item.title}」，你可以去「搜索」页尝试简化片名`
+        : "尚未导入影视源，请前往「源管理」导入后再播放";
+      return;
+    }
+
+    // 优先把完全同名排在前面
+    matches.sort((a, b) => (b.title === item.title ? 1 : 0) - (a.title === item.title ? 1 : 0));
+
+    if (autoPlay) {
+      closeModal("detailModal");
+      startPlayer(matches[0], 0, 0);
+      return;
+    }
+
+    $("smartSourceStatus").textContent = `已自动聚合 ${matches.length} 条可用播放线路（点击切换线路）：`;
+    const tabs = $("smartSourceTabs");
+    const epGrid = $("smartEpGrid");
+
+    const renderSourceEps = (idx) => {
+      tabs.querySelectorAll(".source-tab").forEach((t, i) => t.classList.toggle("active", i === idx));
+      const target = matches[idx];
+      epGrid.innerHTML = "";
+      target.episodes.forEach((ep, epIdx) => {
+        const b = document.createElement("button");
+        b.className = "ep-btn";
+        b.textContent = ep.name;
+        b.onclick = () => {
+          closeModal("detailModal");
+          startPlayer(target, epIdx, 0);
+        };
+        epGrid.appendChild(b);
+      });
+    };
+
+    matches.slice(0, 14).forEach((m, i) => {
+      const btn = document.createElement("button");
+      btn.className = "source-tab" + (i === 0 ? " active" : "");
+      btn.textContent = `${m.source_name} (${m.episodes.length}集)`;
+      btn.onclick = () => renderSourceEps(i);
+      tabs.appendChild(btn);
     });
+    renderSourceEps(0);
   }
 
   async function openDetail(item) {
@@ -549,19 +664,26 @@
   }
 
   async function loadUserData() {
-    const [srcRes, favRes, hisRes] = await Promise.all([
+    const [srcRes, favRes, hisRes, cfgRes] = await Promise.all([
       api("/api/sources"),
       api("/api/favorites"),
-      api("/api/history")
+      api("/api/history"),
+      api("/api/settings")
     ]);
     state.sources = srcRes.sources || [];
     state.favorites = favRes.favorites || [];
     state.history = hisRes.history || [];
+    state.tmdbKey = cfgRes.tmdb_key || "";
+    if ($("tmdbKeyInput")) $("tmdbKeyInput").value = state.tmdbKey;
   }
 
   async function loadHome() {
-    const res = await api("/api/home");
-    state.homeItems = res.items || [];
+    const disc = await api("/api/discover").catch(() => null);
+    state.discover = disc && disc.hero && disc.hero.length ? disc : null;
+    if (!state.discover) {
+      const res = await api("/api/home");
+      state.homeItems = res.items || [];
+    }
     renderContinueWatching();
     renderHomeShelves();
   }
@@ -590,6 +712,17 @@
     $("importJsonBtn").onclick = () => $("importModal").classList.remove("hidden");
     $("importCloseBtn").onclick = () => closeModal("importModal");
     $("importBackdrop").onclick = () => closeModal("importModal");
+
+    $("tmdbForm").onsubmit = async (e) => {
+      e.preventDefault();
+      state.tmdbKey = $("tmdbKeyInput").value.trim();
+      await api("/api/settings", {
+        method: "POST",
+        body: JSON.stringify({ tmdb_key: state.tmdbKey })
+      });
+      toast(state.tmdbKey ? "TMDB Key 已保存，正在刷新 4K 剧照首页..." : "已切回豆瓣高清热门榜");
+      loadHome();
+    };
 
     $("addSourceForm").onsubmit = async (e) => {
       e.preventDefault();
