@@ -46,7 +46,10 @@
     currentEpIdx: 0,
     hls: null,
     saveTimer: null,
-    idleTimer: null
+    idleTimer: null,
+    heroItems: [],
+    heroIdx: 0,
+    heroTimer: null
   };
 
   const $ = (id) => document.getElementById(id);
@@ -112,20 +115,44 @@
     return res.added;
   }
 
-  function renderHero(item) {
+  function attachImgFallback(img, rawUrl, title) {
+    if (!img) return;
+    img.referrerPolicy = "no-referrer";
+    img.dataset.step = "0";
+    img.onerror = () => {
+      if (img.dataset.step === "0" && rawUrl) {
+        img.dataset.step = "1";
+        img.src = rawUrl;
+        return;
+      }
+      const fb = document.createElement("div");
+      fb.className = "poster-fallback";
+      fb.textContent = title || "LumenTV";
+      img.replaceWith(fb);
+    };
+  }
+
+  function renderHero(idx = 0) {
     const hero = $("heroContainer");
-    if (!item) {
+    const items = state.heroItems;
+    if (!items.length) {
       hero.innerHTML = "";
       return;
     }
+    state.heroIdx = ((idx % items.length) + items.length) % items.length;
+    const item = items[state.heroIdx];
     const favLabel = isFav(item.key) ? "✓ 已在片单" : "+ 加入片单";
+    const dotsHTML = items.length > 1
+      ? `<div class="hero-dots">${items.map((_, i) => `<button class="hero-dot ${i === state.heroIdx ? "active" : ""}" data-idx="${i}"></button>`).join("")}</div>`
+      : "";
+
     hero.innerHTML = `
-      <div class="hero-bg" style="background-image:url('${proxyImg(item.poster)}')"></div>
+      <div class="hero-bg" style="background-image:url('${proxyImg(item.poster)}'), url('${item.poster || ""}')"></div>
       <div class="hero-body">
         <div class="hero-badge">
-          <span>${item.source_name || "精选"}</span>
-          ${item.year ? `<span>· ${item.year}</span>` : ""}
-          ${item.remarks ? `<span>· ${item.remarks}</span>` : ""}
+          <span>${escapeHTML(item.source_name || "精选")}</span>
+          ${item.year ? `<span>· ${escapeHTML(item.year)}</span>` : ""}
+          ${item.remarks ? `<span>· ${escapeHTML(item.remarks)}</span>` : ""}
         </div>
         <h1 class="hero-title">${escapeHTML(item.title)}</h1>
         <p class="hero-desc">${escapeHTML(item.blurb || "点击立即观看，享受影院级流畅播放体验。")}</p>
@@ -135,13 +162,31 @@
           <button class="btn-glass" id="heroInfoBtn">详情</button>
         </div>
       </div>
+      ${dotsHTML}
     `;
     $("heroPlayBtn").onclick = () => openAndPlay(item, 0);
     $("heroInfoBtn").onclick = () => openDetail(item);
     $("heroFavBtn").onclick = async () => {
       await toggleFav(item);
-      renderHero(item);
+      renderHero(state.heroIdx);
     };
+    hero.querySelectorAll(".hero-dot").forEach((d) => {
+      d.onclick = () => {
+        renderHero(Number(d.dataset.idx));
+        resetHeroTimer();
+      };
+    });
+  }
+
+  function resetHeroTimer() {
+    clearInterval(state.heroTimer);
+    if (state.heroItems.length > 1) {
+      state.heroTimer = setInterval(() => {
+        if (state.view === "home" && $("playerOverlay").classList.contains("hidden")) {
+          renderHero(state.heroIdx + 1);
+        }
+      }, 7000);
+    }
   }
 
   function createPosterCard(item) {
@@ -155,6 +200,7 @@
       <div class="card-title">${escapeHTML(item.title)}</div>
       <div class="card-meta">${escapeHTML([item.year, item.source_name].filter(Boolean).join(" · "))}</div>
     `;
+    attachImgFallback(div.querySelector("img"), item.poster, item.title);
     div.onclick = () => openDetail(item);
     return div;
   }
@@ -200,25 +246,56 @@
     });
   }
 
+  function classifyChannel(item) {
+    const t = `${item.type_name || ""}`;
+    if (/电影|动作片|喜剧片|爱情片|科幻片|恐怖片|剧情片|战争片|悬疑片|犯罪片|纪录片/.test(t)) return "热门电影";
+    if (/剧|连续剧|韩剧|美剧|日剧|国产剧|大陆剧|港剧|台剧|泰剧|欧美剧|短剧/.test(t)) return "精选剧集";
+    if (/动漫|动画|番剧/.test(t)) return "人气动漫";
+    if (/综艺|真人秀|脱口秀/.test(t)) return "综艺娱乐";
+    return "精选推荐";
+  }
+
   function renderHomeShelves() {
     const wrap = $("homeShelves");
     wrap.innerHTML = "";
     const items = state.homeItems.length ? state.homeItems : DEMO_ITEMS;
-    renderHero(items[0]);
 
-    const groups = new Map();
+    state.heroItems = items.filter((it) => it.poster).slice(0, 6);
+    if (!state.heroItems.length) state.heroItems = items.slice(0, 3);
+    renderHero(0);
+    resetHeroTimer();
+
+    const shelves = [];
+    shelves.push(["最新上线", items.slice(0, 24)]);
+
+    const order = ["热门电影", "精选剧集", "人气动漫", "综艺娱乐", "精选推荐"];
+    const buckets = new Map(order.map((k) => [k, []]));
     items.forEach((it) => {
-      const cat = it.type_name || "精选推荐";
-      if (!groups.has(cat)) groups.set(cat, []);
-      groups.get(cat).push(it);
+      const ch = classifyChannel(it);
+      buckets.get(ch).push(it);
+    });
+    order.forEach((name) => {
+      const list = buckets.get(name);
+      if (list && list.length >= 2) shelves.push([name, list.slice(0, 24)]);
     });
 
-    groups.forEach((list, title) => {
+    shelves.forEach(([title, list]) => {
       const shelf = document.createElement("div");
       shelf.className = "shelf";
-      shelf.innerHTML = `<div class="shelf-header"><h2>${escapeHTML(title)}</h2></div><div class="rail"></div>`;
+      shelf.innerHTML = `
+        <div class="shelf-header">
+          <h2>${escapeHTML(title)}</h2>
+          <div class="shelf-nav">
+            <button class="shelf-arrow prev" aria-label="向左">‹</button>
+            <button class="shelf-arrow next" aria-label="向右">›</button>
+          </div>
+        </div>
+        <div class="rail"></div>
+      `;
       const rail = shelf.querySelector(".rail");
       list.forEach((it) => rail.appendChild(createPosterCard(it)));
+      shelf.querySelector(".prev").onclick = () => rail.scrollBy({ left: -760, behavior: "smooth" });
+      shelf.querySelector(".next").onclick = () => rail.scrollBy({ left: 760, behavior: "smooth" });
       wrap.appendChild(shelf);
     });
   }

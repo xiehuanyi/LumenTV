@@ -1,6 +1,7 @@
 package server
 
 import (
+	"crypto/tls"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -20,9 +21,15 @@ type Server struct {
 }
 
 func New(st *store.Store) *Server {
+	tr := &http.Transport{
+		TLSClientConfig:     &tls.Config{InsecureSkipVerify: true},
+		MaxIdleConns:        100,
+		MaxIdleConnsPerHost: 20,
+		IdleConnTimeout:     60 * time.Second,
+	}
 	return &Server{
 		store: st,
-		proxy: &http.Client{Timeout: 15 * time.Second},
+		proxy: &http.Client{Timeout: 12 * time.Second, Transport: tr},
 	}
 }
 
@@ -174,15 +181,24 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
-	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, u.String(), nil)
-	if err != nil {
-		w.WriteHeader(http.StatusBadRequest)
-		return
+	doReq := func(withReferer bool) (*http.Response, error) {
+		req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, u.String(), nil)
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15")
+		req.Header.Set("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
+		if withReferer {
+			req.Header.Set("Referer", u.Scheme+"://"+u.Host+"/")
+		}
+		return s.proxy.Do(req)
 	}
-	req.Header.Set("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15")
-	req.Header.Set("Referer", u.Scheme+"://"+u.Host+"/")
 
-	resp, err := s.proxy.Do(req)
+	resp, err := doReq(false)
+	if err == nil && (resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusUnauthorized) {
+		resp.Body.Close()
+		resp, err = doReq(true)
+	}
 	if err != nil {
 		w.WriteHeader(http.StatusBadGateway)
 		return
@@ -192,6 +208,7 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request) {
 	if ct := resp.Header.Get("Content-Type"); ct != "" {
 		w.Header().Set("Content-Type", ct)
 	}
+	w.Header().Set("Cache-Control", "public, max-age=86400")
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 	w.WriteHeader(resp.StatusCode)
 	_, _ = io.Copy(w, resp.Body)
