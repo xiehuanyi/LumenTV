@@ -113,12 +113,16 @@
     <div class="modal-card modal-sm">
       <button class="modal-close" id="importCloseBtn" aria-label="关闭">✕</button>
       <h2 style="margin:0 0 8px">批量导入影视源</h2>
-      <p class="subtitle" style="margin:0 0 14px">支持标准 JSON 数组、LibreTV 导出文件、MoonTV <code>config.json</code> 格式</p>
-      <div style="margin-bottom:12px">
-        <input id="importFileInput" type="file" accept=".json,application/json" style="display:none" />
-        <button id="importFileBtn" class="btn-glass btn-sm">选择 .json 文件</button>
+      <p class="subtitle" style="margin:0 0 14px">支持远程订阅链接、拖拽 <code>.json</code> 文件、本地路径或直接粘贴 JSON（兼容 LibreTV / MoonTV）</p>
+      <div style="display:flex;gap:8px;margin-bottom:10px">
+        <input id="importUrlInput" type="text" placeholder="粘贴远程 JSON 链接（https://...）或本地文件路径（/Users/.../xxx.json）" style="flex:1;border-radius:10px;border:1px solid rgba(255,255,255,0.14);background:rgba(255,255,255,0.06);color:var(--text);padding:10px 12px;font-size:13px;outline:none" />
+        <button id="importFetchBtn" class="btn-glass btn-sm">拉取</button>
       </div>
-      <textarea id="importTextarea" rows="8" placeholder='粘贴 JSON 内容，或点击上方「选择 .json 文件」直接导入 LibreTV / MoonTV 配置'></textarea>
+      <div id="importDropZone" style="border:1px dashed rgba(255,255,255,0.25);border-radius:12px;padding:12px;text-align:center;font-size:13px;color:var(--text-dim);margin-bottom:10px;cursor:pointer">
+        将 <code>.json</code> 文件拖到这里，或点击选择文件
+        <input id="importFileInput" type="file" accept=".json,application/json" style="display:none" />
+      </div>
+      <textarea id="importTextarea" rows="7" placeholder='或直接粘贴 JSON 内容...'></textarea>
       <div class="modal-actions">
         <button id="importConfirmBtn" class="btn-primary">确认导入</button>
       </div>
