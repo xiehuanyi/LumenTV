@@ -113,8 +113,12 @@
     <div class="modal-card modal-sm">
       <button class="modal-close" id="importCloseBtn" aria-label="关闭">✕</button>
       <h2 style="margin:0 0 8px">批量导入影视源</h2>
-      <p class="subtitle" style="margin:0 0 14px">支持 JSON 数组格式：<code>[{"name":"源名称","api":"https://.../api.php/provide/vod/"}]</code></p>
-      <textarea id="importTextarea" rows="8" placeholder='[{"name": "我的资源站", "api": "https://example.com/api.php/provide/vod/"}]'></textarea>
+      <p class="subtitle" style="margin:0 0 14px">支持标准 JSON 数组、LibreTV 导出文件、MoonTV <code>config.json</code> 格式</p>
+      <div style="margin-bottom:12px">
+        <input id="importFileInput" type="file" accept=".json,application/json" style="display:none" />
+        <button id="importFileBtn" class="btn-glass btn-sm">选择 .json 文件</button>
+      </div>
+      <textarea id="importTextarea" rows="8" placeholder='粘贴 JSON 内容，或点击上方「选择 .json 文件」直接导入 LibreTV / MoonTV 配置'></textarea>
       <div class="modal-actions">
         <button id="importConfirmBtn" class="btn-primary">确认导入</button>
       </div>
