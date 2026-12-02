@@ -1,0 +1,7 @@
+dist/
+*.app/
+*.zip
+*.dmg
+*.exe
+LumenTV
+.DS_Store
