@@ -45,7 +45,8 @@
     currentVideo: null,
     currentEpIdx: 0,
     hls: null,
-    saveTimer: null
+    saveTimer: null,
+    idleTimer: null
   };
 
   const $ = (id) => document.getElementById(id);
@@ -332,6 +333,19 @@
 
     clearInterval(state.saveTimer);
     state.saveTimer = setInterval(() => saveProgress(), 5000);
+    bumpPlayerActivity();
+  }
+
+  function bumpPlayerActivity() {
+    const overlay = $("playerOverlay");
+    if (overlay.classList.contains("hidden")) return;
+    overlay.classList.remove("idle");
+    clearTimeout(state.idleTimer);
+    state.idleTimer = setTimeout(() => {
+      if ($("playerDrawer").classList.contains("hidden") && !$("videoEl").paused) {
+        overlay.classList.add("idle");
+      }
+    }, 2500);
   }
 
   async function saveProgress() {
@@ -363,6 +377,8 @@
   async function closePlayer() {
     await saveProgress();
     clearInterval(state.saveTimer);
+    clearTimeout(state.idleTimer);
+    $("playerOverlay").classList.remove("idle");
     const video = $("videoEl");
     video.pause();
     video.removeAttribute("src");
@@ -608,7 +624,14 @@
     };
 
     $("playerBackBtn").onclick = closePlayer;
-    $("playerEpisodesToggle").onclick = () => $("playerDrawer").classList.toggle("hidden");
+    $("playerEpisodesToggle").onclick = () => {
+      $("playerDrawer").classList.toggle("hidden");
+      bumpPlayerActivity();
+    };
+    $("playerOverlay").addEventListener("mousemove", bumpPlayerActivity);
+    $("playerOverlay").addEventListener("mousedown", bumpPlayerActivity);
+    $("videoEl").addEventListener("pause", () => $("playerOverlay").classList.remove("idle"));
+    $("videoEl").addEventListener("play", bumpPlayerActivity);
 
     document.addEventListener("keydown", (e) => {
       if (!$("playerOverlay").classList.contains("hidden")) {

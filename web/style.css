@@ -672,16 +672,28 @@ button, input, textarea {
 }
 
 .player-top {
-  flex-shrink: 0;
-  height: 56px;
-  padding: 0 20px;
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 60px;
+  padding: 0 116px 0 20px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  background: #0b0b0e;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-  position: relative;
-  z-index: 10;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.82) 0%, rgba(0, 0, 0, 0) 100%);
+  z-index: 20;
+  transition: opacity 0.35s var(--ease), transform 0.35s var(--ease);
+}
+
+.player-overlay.idle .player-top {
+  opacity: 0;
+  transform: translateY(-12px);
+  pointer-events: none;
+}
+
+.player-overlay.idle {
+  cursor: none;
 }
 
 .player-title-wrap {
@@ -728,8 +740,9 @@ button, input, textarea {
   background: rgba(18, 18, 22, 0.96);
   backdrop-filter: blur(24px);
   border-left: 1px solid var(--glass-border);
-  padding: 18px 16px 20px;
+  padding: 68px 16px 20px;
   overflow-y: auto;
+  z-index: 15;
 }
 
 .player-drawer h3 {
