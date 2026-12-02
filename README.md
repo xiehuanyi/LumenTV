@@ -2,14 +2,25 @@
 
 基于 **Go + 系统原生 WebView (`webview_go`)** 构建的极低占用、Apple TV 风格跨平台影视聚合播放器。
 
+![LumenTV Preview](docs/preview-home.png)
+
 ## 特性
 
-- **极低占用**：不内置 Chromium / Electron，直接复用系统自带 WebView（macOS `WKWebView` / Windows `Edge WebView2` / Linux `WebKitGTK`），单二进制体积约 7 MB。
-- **Apple TV 风格**：顶部悬浮毛玻璃胶囊导航、全宽 Hero 沉浸横幅、横向海报墙、继续观看进度条、沉浸式全屏播放器。
-- **多源聚合搜索**：兼容苹果 CMS (MacCMS V10 JSON API) 协议，多源并发检索、支持单条添加或 JSON 批量导入。
+- **极低占用**：不内置 Chromium / Electron，直接复用系统自带 WebView（macOS `WKWebView` / Windows `Edge WebView2` / Linux `WebKitGTK`），打包后仅 ~3 MB。
+- **Apple TV 风格**：顶部悬浮毛玻璃胶囊导航、动态氛围光巨幕轮播、今日 Top 10 排行榜、横向海报墙、继续观看进度条、自动隐藏控制栏的沉浸式播放器。
+- **高清元数据 + 多源聚合**：默认免 Key 接入豆瓣高清热门榜（可选填免费 TMDB API Key 解锁 16:9 4K 宽屏剧照）；点击影片自动并发聚合本地导入的 MacCMS V10 影视源，支持详情页一键换源。
+- **便捷导入**：支持远程订阅链接、本地路径、拖拽 `.json` 文件、直接粘贴 JSON（原生兼容 LibreTV 导出文件与 MoonTV `config.json`）。
 - **纯本地存储**：源配置、我的片单、继续观看进度全部保存在本地配置目录，无需额外数据库。
 
-## 构建与运行
+## 下载与使用
+
+前往 [Releases](https://github.com/xiehuanyi/LumenTV/releases) 下载对应平台安装包：
+
+- **macOS**：下载 `LumenTV-macOS-arm64.zip`，解压后将 `LumenTV.app` 拖入「应用程序」文件夹即可。
+- **Windows**：下载 `LumenTV-Windows-amd64.exe` 直接运行（Win10/11 默认自带 Edge WebView2）。
+- **Linux**：下载 `LumenTV-Linux-amd64` 赋予执行权限后运行（需系统已安装 WebKitGTK）。
+
+## 本地构建
 
 ### macOS（打包为 `.app`）
 ```bash
@@ -18,12 +29,12 @@ chmod +x scripts/build-macos-app.sh
 open dist/LumenTV.app
 ```
 
-### Windows（Win10/11 默认自带 WebView2）
+### Windows
 ```bash
 go build -ldflags="-s -w -H windowsgui" -o LumenTV.exe .
 ```
 
-### Linux（需安装 WebKitGTK）
+### Linux
 ```bash
 sudo apt install libwebkit2gtk-4.1-dev
 go build -ldflags="-s -w" -o LumenTV .
@@ -33,3 +44,20 @@ go build -ldflags="-s -w" -o LumenTV .
 ```bash
 go run . -web -addr 127.0.0.1:8080
 ```
+
+## 赞赏与支持
+
+如果 **LumenTV** 对你有帮助，欢迎点一颗 **Star ⭐**，也可以请作者喝杯咖啡，支持项目持续维护与跨平台优化：
+
+- **GitHub Sponsors**：点击仓库右上角的 **♡ Sponsor** 按钮
+- **微信 / 支付宝赞赏**：将你的收款码图片放入 `docs/sponsor-wechat.png` 和 `docs/sponsor-alipay.png` 后，即可直接在此展示：
+
+<!--
+| 微信赞赏 | 支付宝赞赏 |
+| :---: | :---: |
+| <img src="docs/sponsor-wechat.png" width="200" alt="微信赞赏" /> | <img src="docs/sponsor-alipay.png" width="200" alt="支付宝赞赏" /> |
+-->
+
+## 免责声明
+
+本项目为空壳聚合播放器，不内置、不存储、不分发任何影视资源。请仅导入你有权访问的合法资源接口，并遵守所在地区的相关法律法规。
