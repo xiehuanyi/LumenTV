@@ -502,25 +502,75 @@
       await saveSources();
     };
 
+    $("importFileBtn").onclick = () => $("importFileInput").click();
+    $("importFileInput").onchange = async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const text = await file.text();
+      $("importTextarea").value = text;
+      e.target.value = "";
+      toast(`已读取 ${file.name}，点击「确认导入」`);
+    };
+
+    function extractSourcesFromJSON(raw) {
+      const parsed = JSON.parse(raw);
+      const list = [];
+
+      const pushItem = (it, i) => {
+        if (!it || typeof it !== "object") return;
+        const name = it.name || it.title || `源 ${i + 1}`;
+        const apiUrl = it.api || it.url;
+        if (!apiUrl || typeof apiUrl !== "string") return;
+        list.push({
+          id: it.id || it.key || `imp_${Date.now()}_${i}`,
+          name: String(name).trim(),
+          api: String(apiUrl).trim(),
+          enabled: it.enabled !== false
+        });
+      };
+
+      if (Array.isArray(parsed)) {
+        parsed.forEach(pushItem);
+      } else if (parsed && typeof parsed === "object") {
+        // 1. LibreTV 导出格式: data["libretv-settings"] -> JSON string -> state.customAPIs
+        const ltRaw = parsed.data && parsed.data["libretv-settings"];
+        if (ltRaw) {
+          const lt = typeof ltRaw === "string" ? JSON.parse(ltRaw) : ltRaw;
+          const apis = lt?.state?.customAPIs || lt?.customAPIs || [];
+          if (Array.isArray(apis)) apis.forEach(pushItem);
+        }
+        // 2. 直接包含 customAPIs / sources / sites
+        const direct = parsed.customAPIs || parsed.state?.customAPIs || parsed.sources || parsed.sites;
+        if (Array.isArray(direct)) direct.forEach(pushItem);
+        // 3. MoonTV config.json 格式: { api_site: { key: { name, api } } }
+        if (parsed.api_site && typeof parsed.api_site === "object") {
+          Object.entries(parsed.api_site).forEach(([k, v], i) => {
+            if (v && typeof v === "object") pushItem({ id: k, ...v }, i);
+          });
+        }
+      }
+      return list;
+    }
+
     $("importConfirmBtn").onclick = async () => {
       try {
-        const arr = JSON.parse($("importTextarea").value.trim());
-        if (!Array.isArray(arr)) throw new Error("需要 JSON 数组");
-        arr.forEach((it, i) => {
-          if (it && it.name && it.api) {
-            state.sources.push({
-              id: it.id || `imp_${Date.now()}_${i}`,
-              name: String(it.name),
-              api: String(it.api),
-              enabled: it.enabled !== false
-            });
+        const imported = extractSourcesFromJSON($("importTextarea").value.trim());
+        if (!imported.length) throw new Error("未识别到有效的影视源（支持标准数组 / LibreTV / MoonTV 格式）");
+        const existingApis = new Set(state.sources.map((s) => s.api));
+        let added = 0;
+        imported.forEach((it) => {
+          if (!existingApis.has(it.api)) {
+            existingApis.add(it.api);
+            state.sources.push(it);
+            added++;
           }
         });
         closeModal("importModal");
         $("importTextarea").value = "";
         await saveSources();
+        toast(`成功导入 ${added} 个影视源`);
       } catch (err) {
-        toast("JSON 格式不正确：" + err.message);
+        toast("导入失败：" + err.message);
       }
     };
 
