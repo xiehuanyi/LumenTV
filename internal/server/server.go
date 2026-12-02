@@ -11,12 +11,14 @@ import (
 	"time"
 
 	"lumentv/internal/crawler"
+	"lumentv/internal/meta"
 	"lumentv/internal/store"
 	"lumentv/web"
 )
 
 type Server struct {
 	store *store.Store
+	meta  *meta.Service
 	proxy *http.Client
 }
 
@@ -29,6 +31,7 @@ func New(st *store.Store) *Server {
 	}
 	return &Server{
 		store: st,
+		meta:  meta.New(),
 		proxy: &http.Client{Timeout: 12 * time.Second, Transport: tr},
 	}
 }
@@ -43,6 +46,8 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("/api/sources", s.handleSources)
+	mux.HandleFunc("/api/settings", s.handleSettings)
+	mux.HandleFunc("/api/discover", s.handleDiscover)
 	mux.HandleFunc("/api/fetch-text", s.handleFetchText)
 	mux.HandleFunc("/api/read-local", s.handleReadLocal)
 	mux.HandleFunc("/api/search", s.handleSearch)
@@ -89,6 +94,37 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 		items = []crawler.VideoItem{}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+		writeJSON(w, http.StatusOK, s.store.GetSettings())
+	case http.MethodPost, http.MethodPut:
+		var cfg store.Settings
+		if err := json.NewDecoder(r.Body).Decode(&cfg); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+			return
+		}
+		if err := s.store.SaveSettings(cfg); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+			return
+		}
+		s.meta.InvalidateCache()
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "settings": cfg})
+	default:
+		w.WriteHeader(http.StatusMethodNotAllowed)
+	}
+}
+
+func (s *Server) handleDiscover(w http.ResponseWriter, r *http.Request) {
+	cfg := s.store.GetSettings()
+	res, err := s.meta.Discover(r.Context(), cfg.TMDBKey)
+	if err != nil || res == nil {
+		writeJSON(w, http.StatusOK, map[string]any{"provider": "none", "hero": []any{}, "top10": []any{}, "shelves": []any{}})
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
 }
 
 func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
@@ -189,15 +225,20 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request) {
 		req.Header.Set("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15")
 		req.Header.Set("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
 		if withReferer {
-			req.Header.Set("Referer", u.Scheme+"://"+u.Host+"/")
+			if strings.Contains(u.Host, "doubanio.com") {
+				req.Header.Set("Referer", "https://movie.douban.com/")
+			} else {
+				req.Header.Set("Referer", u.Scheme+"://"+u.Host+"/")
+			}
 		}
 		return s.proxy.Do(req)
 	}
 
-	resp, err := doReq(false)
+	firstWithRef := strings.Contains(u.Host, "doubanio.com")
+	resp, err := doReq(firstWithRef)
 	if err == nil && (resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusUnauthorized) {
 		resp.Body.Close()
-		resp, err = doReq(true)
+		resp, err = doReq(!firstWithRef)
 	}
 	if err != nil {
 		w.WriteHeader(http.StatusBadGateway)

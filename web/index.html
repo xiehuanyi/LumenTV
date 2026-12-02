@@ -81,11 +81,16 @@
       <div class="page-wrap narrow">
         <div class="sources-head">
           <div>
-            <h1 class="page-title">影视源管理</h1>
-            <p class="subtitle">兼容苹果 CMS (MacCMS V10 JSON API) 协议，所有数据仅保存在本地</p>
+            <h1 class="page-title">影视源与海报设置</h1>
+            <p class="subtitle">首页默认使用豆瓣高清热门榜；填入免费 TMDB API Key 可解锁 16:9 4K 宽屏剧照</p>
           </div>
           <button id="importJsonBtn" class="btn-glass">批量导入 JSON</button>
         </div>
+
+        <form id="tmdbForm" class="glass-card add-source-form" style="grid-template-columns:1fr auto;margin-bottom:16px">
+          <input id="tmdbKeyInput" type="text" placeholder="可选：填入 TMDB API Key（留空默认使用豆瓣高清榜单）" />
+          <button type="submit" class="btn-glass">保存 Key</button>
+        </form>
 
         <form id="addSourceForm" class="glass-card add-source-form">
           <input id="srcName" type="text" placeholder="源名称（例如：示例资源站）" required />
