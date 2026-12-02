@@ -212,6 +212,69 @@ button, input, textarea {
   gap: 14px;
 }
 
+.hero-dots {
+  position: absolute;
+  right: 56px;
+  bottom: 58px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hero-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 99px;
+  border: none;
+  padding: 0;
+  background: rgba(255, 255, 255, 0.35);
+  cursor: pointer;
+  transition: all 0.3s var(--ease);
+}
+
+.hero-dot.active {
+  width: 24px;
+  background: #ffffff;
+}
+
+.poster-fallback {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 16px;
+  background: radial-gradient(circle at 30% 20%, #2c2c34 0%, #141418 70%, #0a0a0c 100%);
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.shelf-nav {
+  display: flex;
+  gap: 8px;
+}
+
+.shelf-arrow {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+  transition: background 0.2s;
+}
+
+.shelf-arrow:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
 /* 按钮体系 */
 .btn-primary {
   display: inline-flex;

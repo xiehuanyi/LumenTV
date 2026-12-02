@@ -2,6 +2,7 @@ package crawler
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -58,7 +59,12 @@ type macCMSResp struct {
 
 var (
 	htmlTagRe = regexp.MustCompile(`<[^>]*>`)
-	httpCli   = &http.Client{Timeout: 8 * time.Second}
+	httpCli   = &http.Client{
+		Timeout: 8 * time.Second,
+		Transport: &http.Transport{
+			TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
+		},
+	}
 )
 
 func cleanHTML(s string) string {
@@ -204,9 +210,10 @@ func SearchAll(ctx context.Context, sources []store.Source, keyword string) []Vi
 
 func FetchLatest(ctx context.Context, sources []store.Source) []VideoItem {
 	var (
-		wg  sync.WaitGroup
-		mu  sync.Mutex
-		res []VideoItem
+		wg   sync.WaitGroup
+		mu   sync.Mutex
+		seen = map[string]bool{}
+		res  []VideoItem
 	)
 	limitSources := 0
 	for _, s := range sources {
@@ -214,24 +221,35 @@ func FetchLatest(ctx context.Context, sources []store.Source) []VideoItem {
 			continue
 		}
 		limitSources++
-		if limitSources > 3 {
+		if limitSources > 8 {
 			break
 		}
 		wg.Add(1)
 		go func(src store.Source) {
 			defer wg.Done()
-			cctx, cancel := context.WithTimeout(ctx, 6*time.Second)
-			defer cancel()
-			q := url.Values{}
-			q.Set("ac", "detail")
-			q.Set("pg", "1")
-			items, err := fetchMacCMS(cctx, src, q)
-			if err != nil {
-				return
+			for _, pg := range []string{"1", "2"} {
+				cctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+				q := url.Values{}
+				q.Set("ac", "detail")
+				q.Set("pg", pg)
+				items, err := fetchMacCMS(cctx, src, q)
+				cancel()
+				if err != nil {
+					break
+				}
+				mu.Lock()
+				for _, it := range items {
+					if it.Title == "" || strings.Contains(it.TypeName, "解说") || strings.Contains(it.Title, "解说") {
+						continue
+					}
+					if seen[it.Title] {
+						continue
+					}
+					seen[it.Title] = true
+					res = append(res, it)
+				}
+				mu.Unlock()
 			}
-			mu.Lock()
-			res = append(res, items...)
-			mu.Unlock()
 		}(s)
 	}
 	wg.Wait()
