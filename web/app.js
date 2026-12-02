@@ -148,22 +148,29 @@
 
     hero.innerHTML = `
       <div class="hero-bg" style="background-image:url('${proxyImg(item.poster)}'), url('${item.poster || ""}')"></div>
-      <div class="hero-body">
-        <div class="hero-badge">
-          <span>${escapeHTML(item.source_name || "精选")}</span>
-          ${item.year ? `<span>· ${escapeHTML(item.year)}</span>` : ""}
-          ${item.remarks ? `<span>· ${escapeHTML(item.remarks)}</span>` : ""}
+      <div class="hero-inner">
+        <div class="hero-body">
+          <div class="hero-badge">
+            <span>${escapeHTML(item.source_name || "精选")}</span>
+            ${item.year ? `<span>· ${escapeHTML(item.year)}</span>` : ""}
+            ${item.remarks ? `<span>· ${escapeHTML(item.remarks)}</span>` : ""}
+          </div>
+          <h1 class="hero-title">${escapeHTML(item.title)}</h1>
+          <p class="hero-desc">${escapeHTML(item.blurb || "点击立即观看，享受影院级流畅播放体验。")}</p>
+          <div class="hero-actions">
+            <button class="btn-primary" id="heroPlayBtn">▶ 立即播放</button>
+            <button class="btn-glass" id="heroFavBtn">${favLabel}</button>
+            <button class="btn-glass" id="heroInfoBtn">详情</button>
+          </div>
         </div>
-        <h1 class="hero-title">${escapeHTML(item.title)}</h1>
-        <p class="hero-desc">${escapeHTML(item.blurb || "点击立即观看，享受影院级流畅播放体验。")}</p>
-        <div class="hero-actions">
-          <button class="btn-primary" id="heroPlayBtn">▶ 立即播放</button>
-          <button class="btn-glass" id="heroFavBtn">${favLabel}</button>
-          <button class="btn-glass" id="heroInfoBtn">详情</button>
+        <div class="hero-poster-wrap" id="heroPosterCard">
+          <img src="${proxyImg(item.poster)}" alt="${escapeHTML(item.title)}" />
         </div>
       </div>
       ${dotsHTML}
     `;
+    attachImgFallback(hero.querySelector("#heroPosterCard img"), item.poster, item.title);
+    $("heroPosterCard").onclick = () => openDetail(item);
     $("heroPlayBtn").onclick = () => openAndPlay(item, 0);
     $("heroInfoBtn").onclick = () => openDetail(item);
     $("heroFavBtn").onclick = async () => {
