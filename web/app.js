@@ -502,7 +502,23 @@
       await saveSources();
     };
 
-    $("importFileBtn").onclick = () => $("importFileInput").click();
+    const dropZone = $("importDropZone");
+    dropZone.onclick = () => $("importFileInput").click();
+    dropZone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      dropZone.style.borderColor = "#fff";
+    });
+    dropZone.addEventListener("dragleave", () => {
+      dropZone.style.borderColor = "rgba(255,255,255,0.25)";
+    });
+    dropZone.addEventListener("drop", async (e) => {
+      e.preventDefault();
+      dropZone.style.borderColor = "rgba(255,255,255,0.25)";
+      const file = e.dataTransfer?.files?.[0];
+      if (!file) return;
+      $("importTextarea").value = await file.text();
+      toast(`已读取 ${file.name}，点击「确认导入」`);
+    });
     $("importFileInput").onchange = async (e) => {
       const file = e.target.files?.[0];
       if (!file) return;
@@ -510,6 +526,23 @@
       $("importTextarea").value = text;
       e.target.value = "";
       toast(`已读取 ${file.name}，点击「确认导入」`);
+    };
+
+    $("importFetchBtn").onclick = async () => {
+      const val = $("importUrlInput").value.trim();
+      if (!val) return;
+      try {
+        const isURL = /^https?:\/\//i.test(val);
+        const endpoint = isURL
+          ? `/api/fetch-text?url=${encodeURIComponent(val)}`
+          : `/api/read-local?path=${encodeURIComponent(val)}`;
+        const res = await api(endpoint);
+        if (res.error) throw new Error(res.error);
+        $("importTextarea").value = res.text || "";
+        toast("拉取成功，点击「确认导入」");
+      } catch (err) {
+        toast("拉取失败：" + err.message);
+      }
     };
 
     function extractSourcesFromJSON(raw) {
