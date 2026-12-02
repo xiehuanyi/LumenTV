@@ -1,0 +1,561 @@
+(() => {
+  const DEMO_ITEMS = [
+    {
+      key: "demo:apple-bipbop",
+      source_id: "demo",
+      source_name: "内置演示",
+      vod_id: "apple-bipbop",
+      title: "Apple HLS 4K 演示片",
+      poster: "https://images.unsplash.com/photo-1536440136628-849c177e76a1?auto=format&fit=crop&w=1400&q=80",
+      year: "2026",
+      area: "Apple TV 风格",
+      type_name: "演示",
+      remarks: "4K HLS",
+      actor: "原生 WebView + Go 极速引擎",
+      blurb: "当前尚未配置自定义影视源。你可以直接点击「播放」体验系统原生 WebView 硬件解码 HLS 流畅播放，或前往顶部「源管理」添加你自己的 MacCMS 影视源。",
+      episodes: [
+        { name: "HLS 测试流", url: "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8" }
+      ]
+    },
+    {
+      key: "demo:mux-test",
+      source_id: "demo",
+      source_name: "内置演示",
+      vod_id: "mux-test",
+      title: "深空漫游 · 影院测试流",
+      poster: "https://images.unsplash.com/photo-1451187580459-43490279c0fa?auto=format&fit=crop&w=1200&q=80",
+      year: "2025",
+      area: "演示",
+      type_name: "科幻",
+      remarks: "HD",
+      actor: "Mux Public HLS",
+      blurb: "极低内存占用、无 Electron 内核负担。支持多源聚合搜索、自动记录播放进度与片单收藏。",
+      episodes: [
+        { name: "正片", url: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8" }
+      ]
+    }
+  ];
+
+  const state = {
+    view: "home",
+    sources: [],
+    favorites: [],
+    history: [],
+    homeItems: [],
+    currentVideo: null,
+    currentEpIdx: 0,
+    hls: null,
+    saveTimer: null
+  };
+
+  const $ = (id) => document.getElementById(id);
+
+  function proxyImg(url) {
+    if (!url) return "";
+    if (url.startsWith("https://images.unsplash.com/")) return url;
+    return `/api/proxy?url=${encodeURIComponent(url)}`;
+  }
+
+  function toast(msg) {
+    const el = $("toast");
+    el.textContent = msg;
+    el.classList.remove("hidden");
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => el.classList.add("hidden"), 2200);
+  }
+
+  async function api(path, opts = {}) {
+    const res = await fetch(path, {
+      headers: { "Content-Type": "application/json" },
+      ...opts
+    });
+    return res.json();
+  }
+
+  function switchView(view) {
+    state.view = view;
+    document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
+    $(`view-${view}`).classList.add("active");
+    document.querySelectorAll(".pill-btn").forEach((b) => {
+      b.classList.toggle("active", b.dataset.view === view);
+    });
+    if (view === "search") {
+      setTimeout(() => $("searchInput").focus(), 60);
+    } else if (view === "library") {
+      renderFavorites();
+    } else if (view === "sources") {
+      renderSources();
+    }
+  }
+
+  function isFav(key) {
+    return state.favorites.some((f) => f.key === key);
+  }
+
+  async function toggleFav(item) {
+    const res = await api("/api/favorites", {
+      method: "POST",
+      body: JSON.stringify({
+        key: item.key,
+        source_id: item.source_id,
+        source_name: item.source_name || "",
+        vod_id: item.vod_id,
+        title: item.title,
+        poster: item.poster,
+        year: item.year || "",
+        remarks: item.remarks || ""
+      })
+    });
+    await loadUserData();
+    toast(res.added ? "已加入我的片单" : "已从片单移除");
+    return res.added;
+  }
+
+  function renderHero(item) {
+    const hero = $("heroContainer");
+    if (!item) {
+      hero.innerHTML = "";
+      return;
+    }
+    const favLabel = isFav(item.key) ? "✓ 已在片单" : "+ 加入片单";
+    hero.innerHTML = `
+      <div class="hero-bg" style="background-image:url('${proxyImg(item.poster)}')"></div>
+      <div class="hero-body">
+        <div class="hero-badge">
+          <span>${item.source_name || "精选"}</span>
+          ${item.year ? `<span>· ${item.year}</span>` : ""}
+          ${item.remarks ? `<span>· ${item.remarks}</span>` : ""}
+        </div>
+        <h1 class="hero-title">${escapeHTML(item.title)}</h1>
+        <p class="hero-desc">${escapeHTML(item.blurb || "点击立即观看，享受影院级流畅播放体验。")}</p>
+        <div class="hero-actions">
+          <button class="btn-primary" id="heroPlayBtn">▶ 立即播放</button>
+          <button class="btn-glass" id="heroFavBtn">${favLabel}</button>
+          <button class="btn-glass" id="heroInfoBtn">详情</button>
+        </div>
+      </div>
+    `;
+    $("heroPlayBtn").onclick = () => openAndPlay(item, 0);
+    $("heroInfoBtn").onclick = () => openDetail(item);
+    $("heroFavBtn").onclick = async () => {
+      await toggleFav(item);
+      renderHero(item);
+    };
+  }
+
+  function createPosterCard(item) {
+    const div = document.createElement("div");
+    div.className = "card";
+    div.innerHTML = `
+      <div class="card-poster">
+        <img loading="lazy" src="${proxyImg(item.poster)}" alt="${escapeHTML(item.title)}" />
+        ${item.remarks ? `<span class="card-tag">${escapeHTML(item.remarks)}</span>` : ""}
+      </div>
+      <div class="card-title">${escapeHTML(item.title)}</div>
+      <div class="card-meta">${escapeHTML([item.year, item.source_name].filter(Boolean).join(" · "))}</div>
+    `;
+    div.onclick = () => openDetail(item);
+    return div;
+  }
+
+  function renderContinueWatching() {
+    const row = $("continueRow");
+    const list = $("continueList");
+    if (!state.history.length) {
+      row.classList.add("hidden");
+      return;
+    }
+    row.classList.remove("hidden");
+    list.innerHTML = "";
+    state.history.forEach((h) => {
+      const pct = h.duration > 0 ? Math.min(100, Math.round((h.position / h.duration) * 100)) : 8;
+      const div = document.createElement("div");
+      div.className = "card card-wide";
+      div.innerHTML = `
+        <div class="card-poster">
+          <img loading="lazy" src="${proxyImg(h.poster)}" alt="${escapeHTML(h.title)}" />
+          <span class="card-tag">${escapeHTML(h.episode_name || "继续")}</span>
+          <div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>
+        </div>
+        <div class="card-title">${escapeHTML(h.title)}</div>
+        <div class="card-meta">${escapeHTML(h.source_name || "")} · 已看 ${pct}%</div>
+      `;
+      div.onclick = () => {
+        if (h.episode_url) {
+          startPlayer({
+            key: h.key,
+            source_id: h.source_id,
+            source_name: h.source_name,
+            vod_id: h.vod_id,
+            title: h.title,
+            poster: h.poster,
+            episodes: [{ name: h.episode_name || "正片", url: h.episode_url }]
+          }, 0, h.position || 0);
+        } else {
+          openDetail(h);
+        }
+      };
+      list.appendChild(div);
+    });
+  }
+
+  function renderHomeShelves() {
+    const wrap = $("homeShelves");
+    wrap.innerHTML = "";
+    const items = state.homeItems.length ? state.homeItems : DEMO_ITEMS;
+    renderHero(items[0]);
+
+    const groups = new Map();
+    items.forEach((it) => {
+      const cat = it.type_name || "精选推荐";
+      if (!groups.has(cat)) groups.set(cat, []);
+      groups.get(cat).push(it);
+    });
+
+    groups.forEach((list, title) => {
+      const shelf = document.createElement("div");
+      shelf.className = "shelf";
+      shelf.innerHTML = `<div class="shelf-header"><h2>${escapeHTML(title)}</h2></div><div class="rail"></div>`;
+      const rail = shelf.querySelector(".rail");
+      list.forEach((it) => rail.appendChild(createPosterCard(it)));
+      wrap.appendChild(shelf);
+    });
+  }
+
+  async function openDetail(item) {
+    let full = item;
+    if ((!full.episodes || !full.episodes.length) && item.source_id !== "demo") {
+      try {
+        const res = await api(`/api/detail?source_id=${encodeURIComponent(item.source_id)}&vod_id=${encodeURIComponent(item.vod_id)}`);
+        if (res.item) full = res.item;
+      } catch (_) {}
+    }
+
+    const favText = isFav(full.key) ? "✓ 已在片单" : "+ 加入片单";
+    const eps = full.episodes || [];
+    $("detailContent").innerHTML = `
+      <div class="detail-grid">
+        <img class="detail-poster" src="${proxyImg(full.poster)}" alt="${escapeHTML(full.title)}" />
+        <div>
+          <h2 class="detail-title">${escapeHTML(full.title)}</h2>
+          <div class="detail-meta">${escapeHTML([full.year, full.area, full.type_name, full.remarks, full.source_name].filter(Boolean).join(" · "))}</div>
+          <div class="detail-blurb">${escapeHTML(full.blurb || "暂无简介")}</div>
+          <div class="hero-actions" style="margin-bottom:18px">
+            <button class="btn-primary btn-sm" id="detailPlayBtn">▶ 立即播放</button>
+            <button class="btn-glass btn-sm" id="detailFavBtn">${favText}</button>
+          </div>
+          <div style="font-size:13px;color:var(--text-dim)">选集（共 ${eps.length} 集）</div>
+          <div class="ep-grid" id="detailEpGrid"></div>
+        </div>
+      </div>
+    `;
+
+    $("detailPlayBtn").onclick = () => {
+      closeModal("detailModal");
+      startPlayer(full, 0, 0);
+    };
+    $("detailFavBtn").onclick = async () => {
+      const added = await toggleFav(full);
+      $("detailFavBtn").textContent = added ? "✓ 已在片单" : "+ 加入片单";
+    };
+
+    const epGrid = $("detailEpGrid");
+    eps.forEach((ep, idx) => {
+      const b = document.createElement("button");
+      b.className = "ep-btn";
+      b.textContent = ep.name;
+      b.onclick = () => {
+        closeModal("detailModal");
+        startPlayer(full, idx, 0);
+      };
+      epGrid.appendChild(b);
+    });
+
+    $("detailModal").classList.remove("hidden");
+  }
+
+  async function openAndPlay(item, idx) {
+    if (item.episodes && item.episodes.length) {
+      startPlayer(item, idx, 0);
+      return;
+    }
+    await openDetail(item);
+  }
+
+  function startPlayer(item, epIdx = 0, seekTo = 0) {
+    const eps = item.episodes || [];
+    if (!eps.length) {
+      toast("该影片暂无可播放线路");
+      return;
+    }
+    state.currentVideo = item;
+    state.currentEpIdx = Math.min(epIdx, eps.length - 1);
+    const ep = eps[state.currentEpIdx];
+
+    $("playerTitle").textContent = item.title;
+    $("playerEpName").textContent = ep.name;
+    $("playerOverlay").classList.remove("hidden");
+
+    const epList = $("playerEpList");
+    epList.innerHTML = "";
+    eps.forEach((e, i) => {
+      const b = document.createElement("button");
+      b.className = "ep-btn" + (i === state.currentEpIdx ? " active" : "");
+      b.textContent = e.name;
+      b.onclick = () => startPlayer(item, i, 0);
+      epList.appendChild(b);
+    });
+
+    const video = $("videoEl");
+    if (state.hls) {
+      state.hls.destroy();
+      state.hls = null;
+    }
+
+    const src = ep.url;
+    if (video.canPlayType("application/vnd.apple.mpegurl")) {
+      video.src = src;
+    } else if (window.Hls && window.Hls.isSupported() && src.includes(".m3u8")) {
+      state.hls = new window.Hls();
+      state.hls.loadSource(src);
+      state.hls.attachMedia(video);
+    } else {
+      video.src = src;
+    }
+
+    if (seekTo > 3) {
+      video.addEventListener("loadedmetadata", () => {
+        video.currentTime = seekTo;
+      }, { once: true });
+    }
+    video.play().catch(() => {});
+
+    clearInterval(state.saveTimer);
+    state.saveTimer = setInterval(() => saveProgress(), 5000);
+  }
+
+  async function saveProgress() {
+    const item = state.currentVideo;
+    const video = $("videoEl");
+    if (!item || !video || !video.duration) return;
+    const ep = (item.episodes || [])[state.currentEpIdx];
+    if (!ep) return;
+    try {
+      await api("/api/history", {
+        method: "POST",
+        body: JSON.stringify({
+          key: item.key,
+          source_id: item.source_id,
+          source_name: item.source_name || "",
+          vod_id: item.vod_id,
+          title: item.title,
+          poster: item.poster,
+          episode_name: ep.name,
+          episode_url: ep.url,
+          episode_idx: state.currentEpIdx,
+          position: video.currentTime,
+          duration: video.duration
+        })
+      });
+    } catch (_) {}
+  }
+
+  async function closePlayer() {
+    await saveProgress();
+    clearInterval(state.saveTimer);
+    const video = $("videoEl");
+    video.pause();
+    video.removeAttribute("src");
+    video.load();
+    if (state.hls) {
+      state.hls.destroy();
+      state.hls = null;
+    }
+    $("playerOverlay").classList.add("hidden");
+    $("playerDrawer").classList.add("hidden");
+    await loadUserData();
+    renderContinueWatching();
+  }
+
+  function closeModal(id) {
+    $(id).classList.add("hidden");
+  }
+
+  async function doSearch() {
+    const q = $("searchInput").value.trim();
+    if (!q) return;
+    $("searchStatus").textContent = `正在多源并发搜索「${q}」...`;
+    $("searchGrid").innerHTML = "";
+    const res = await api(`/api/search?q=${encodeURIComponent(q)}`);
+    const items = res.items || [];
+    $("searchStatus").textContent = items.length
+      ? `共找到 ${items.length} 条结果`
+      : (state.sources.length ? "未找到相关影片，换个关键词试试" : "尚未添加影视源，请先到「源管理」中添加 MacCMS 源");
+    items.forEach((it) => $("searchGrid").appendChild(createPosterCard(it)));
+  }
+
+  function renderFavorites() {
+    const grid = $("favoritesGrid");
+    const empty = $("favoritesEmpty");
+    grid.innerHTML = "";
+    if (!state.favorites.length) {
+      empty.classList.remove("hidden");
+      return;
+    }
+    empty.classList.add("hidden");
+    state.favorites.forEach((f) => grid.appendChild(createPosterCard(f)));
+  }
+
+  function renderSources() {
+    const list = $("sourceList");
+    list.innerHTML = "";
+    if (!state.sources.length) {
+      list.innerHTML = `<div class="empty-state"><p>暂无自定义影视源</p><span>在上方填入 MacCMS V10 JSON API 地址即可开始聚合搜索</span></div>`;
+      return;
+    }
+    state.sources.forEach((s, idx) => {
+      const row = document.createElement("div");
+      row.className = "source-item";
+      row.innerHTML = `
+        <div class="source-info">
+          <div class="source-name">${escapeHTML(s.name)}</div>
+          <div class="source-api">${escapeHTML(s.api)}</div>
+        </div>
+        <div class="source-actions">
+          <button class="btn-glass btn-sm toggle-btn">${s.enabled ? "已启用" : "已禁用"}</button>
+          <button class="btn-glass btn-sm del-btn">删除</button>
+        </div>
+      `;
+      row.querySelector(".toggle-btn").onclick = async () => {
+        state.sources[idx].enabled = !state.sources[idx].enabled;
+        await saveSources();
+      };
+      row.querySelector(".del-btn").onclick = async () => {
+        state.sources.splice(idx, 1);
+        await saveSources();
+      };
+      list.appendChild(row);
+    });
+  }
+
+  async function saveSources() {
+    await api("/api/sources", {
+      method: "POST",
+      body: JSON.stringify({ sources: state.sources })
+    });
+    renderSources();
+    toast("源配置已保存");
+    loadHome();
+  }
+
+  async function loadUserData() {
+    const [srcRes, favRes, hisRes] = await Promise.all([
+      api("/api/sources"),
+      api("/api/favorites"),
+      api("/api/history")
+    ]);
+    state.sources = srcRes.sources || [];
+    state.favorites = favRes.favorites || [];
+    state.history = hisRes.history || [];
+  }
+
+  async function loadHome() {
+    const res = await api("/api/home");
+    state.homeItems = res.items || [];
+    renderContinueWatching();
+    renderHomeShelves();
+  }
+
+  function escapeHTML(str = "") {
+    return String(str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function bindEvents() {
+    document.querySelectorAll(".pill-btn").forEach((b) => {
+      b.onclick = () => switchView(b.dataset.view);
+    });
+    $("brandBtn").onclick = () => switchView("home");
+    $("quickSearchBtn").onclick = () => switchView("search");
+    $("searchSubmitBtn").onclick = doSearch;
+    $("searchInput").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") doSearch();
+    });
+
+    $("detailCloseBtn").onclick = () => closeModal("detailModal");
+    $("detailBackdrop").onclick = () => closeModal("detailModal");
+    $("importJsonBtn").onclick = () => $("importModal").classList.remove("hidden");
+    $("importCloseBtn").onclick = () => closeModal("importModal");
+    $("importBackdrop").onclick = () => closeModal("importModal");
+
+    $("addSourceForm").onsubmit = async (e) => {
+      e.preventDefault();
+      const name = $("srcName").value.trim();
+      const apiUrl = $("srcApi").value.trim();
+      if (!name || !apiUrl) return;
+      state.sources.push({ id: "src_" + Date.now(), name, api: apiUrl, enabled: true });
+      $("srcName").value = "";
+      $("srcApi").value = "";
+      await saveSources();
+    };
+
+    $("importConfirmBtn").onclick = async () => {
+      try {
+        const arr = JSON.parse($("importTextarea").value.trim());
+        if (!Array.isArray(arr)) throw new Error("需要 JSON 数组");
+        arr.forEach((it, i) => {
+          if (it && it.name && it.api) {
+            state.sources.push({
+              id: it.id || `imp_${Date.now()}_${i}`,
+              name: String(it.name),
+              api: String(it.api),
+              enabled: it.enabled !== false
+            });
+          }
+        });
+        closeModal("importModal");
+        $("importTextarea").value = "";
+        await saveSources();
+      } catch (err) {
+        toast("JSON 格式不正确：" + err.message);
+      }
+    };
+
+    $("playerBackBtn").onclick = closePlayer;
+    $("playerEpisodesToggle").onclick = () => $("playerDrawer").classList.toggle("hidden");
+
+    document.addEventListener("keydown", (e) => {
+      if (!$("playerOverlay").classList.contains("hidden")) {
+        const video = $("videoEl");
+        if (e.key === "Escape") closePlayer();
+        else if (e.key === " ") {
+          e.preventDefault();
+          video.paused ? video.play() : video.pause();
+        } else if (e.key === "ArrowRight") video.currentTime += 10;
+        else if (e.key === "ArrowLeft") video.currentTime = Math.max(0, video.currentTime - 10);
+        else if (e.key.toLowerCase() === "f") {
+          document.fullscreenElement ? document.exitFullscreen() : $("playerOverlay").requestFullscreen?.();
+        }
+        return;
+      }
+      if (e.key === "/" && document.activeElement.tagName !== "INPUT" && document.activeElement.tagName !== "TEXTAREA") {
+        e.preventDefault();
+        switchView("search");
+      } else if (e.key === "Escape") {
+        closeModal("detailModal");
+        closeModal("importModal");
+      }
+    });
+  }
+
+  async function init() {
+    bindEvents();
+    await loadUserData();
+    await loadHome();
+  }
+
+  init();
+})();

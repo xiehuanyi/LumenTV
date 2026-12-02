@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LumenTV</title>
+  <link rel="stylesheet" href="/style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js" defer></script>
+</head>
+<body>
+  <!-- 顶部悬浮毛玻璃导航栏 (Apple TV 风格) -->
+  <header class="top-nav">
+    <div class="brand" id="brandBtn">
+      <span class="brand-dot"></span>
+      <span>LumenTV</span>
+    </div>
+
+    <nav class="pill-nav" role="tablist">
+      <button class="pill-btn active" data-view="home">立即观看</button>
+      <button class="pill-btn" data-view="search">搜索</button>
+      <button class="pill-btn" data-view="library">我的片单</button>
+      <button class="pill-btn" data-view="sources">源管理</button>
+    </nav>
+
+    <div class="nav-right">
+      <button class="icon-pill" id="quickSearchBtn" title="搜索 (/)">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="11" cy="11" r="7"></circle>
+          <line x1="20" y1="20" x2="16.65" y2="16.65"></line>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <main id="appMain">
+    <!-- 首页视图 -->
+    <section id="view-home" class="view active">
+      <div id="heroContainer" class="hero"></div>
+      <div class="content-wrap">
+        <div id="continueRow" class="shelf hidden">
+          <div class="shelf-header">
+            <h2>继续观看</h2>
+          </div>
+          <div id="continueList" class="rail rail-wide"></div>
+        </div>
+
+        <div id="homeShelves"></div>
+      </div>
+    </section>
+
+    <!-- 搜索视图 -->
+    <section id="view-search" class="view">
+      <div class="page-wrap">
+        <div class="search-bar-wrap">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="7"></circle>
+            <line x1="20" y1="20" x2="16.65" y2="16.65"></line>
+          </svg>
+          <input id="searchInput" type="text" placeholder="搜索电影、剧集、动漫、综艺..." autocomplete="off" />
+          <button id="searchSubmitBtn" class="btn-primary btn-sm">搜索</button>
+        </div>
+        <div id="searchStatus" class="status-hint">输入片名，多源并发聚合搜索</div>
+        <div id="searchGrid" class="poster-grid"></div>
+      </div>
+    </section>
+
+    <!-- 我的片单视图 -->
+    <section id="view-library" class="view">
+      <div class="page-wrap">
+        <h1 class="page-title">我的片单</h1>
+        <div id="favoritesGrid" class="poster-grid"></div>
+        <div id="favoritesEmpty" class="empty-state hidden">
+          <p>片单还是空的</p>
+          <span>在任意影片详情中点击「+ 片单」即可收藏</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 源管理视图 -->
+    <section id="view-sources" class="view">
+      <div class="page-wrap narrow">
+        <div class="sources-head">
+          <div>
+            <h1 class="page-title">影视源管理</h1>
+            <p class="subtitle">兼容苹果 CMS (MacCMS V10 JSON API) 协议，所有数据仅保存在本地</p>
+          </div>
+          <button id="importJsonBtn" class="btn-glass">批量导入 JSON</button>
+        </div>
+
+        <form id="addSourceForm" class="glass-card add-source-form">
+          <input id="srcName" type="text" placeholder="源名称（例如：示例资源站）" required />
+          <input id="srcApi" type="url" placeholder="API 地址（例如：https://example.com/api.php/provide/vod/）" required />
+          <button type="submit" class="btn-primary">添加源</button>
+        </form>
+
+        <div id="sourceList" class="source-list"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 详情毛玻璃弹窗 -->
+  <div id="detailModal" class="modal hidden" role="dialog">
+    <div class="modal-backdrop" id="detailBackdrop"></div>
+    <div class="modal-card">
+      <button class="modal-close" id="detailCloseBtn" aria-label="关闭">✕</button>
+      <div id="detailContent"></div>
+    </div>
+  </div>
+
+  <!-- 批量导入 JSON 弹窗 -->
+  <div id="importModal" class="modal hidden" role="dialog">
+    <div class="modal-backdrop" id="importBackdrop"></div>
+    <div class="modal-card modal-sm">
+      <button class="modal-close" id="importCloseBtn" aria-label="关闭">✕</button>
+      <h2 style="margin:0 0 8px">批量导入影视源</h2>
+      <p class="subtitle" style="margin:0 0 14px">支持 JSON 数组格式：<code>[{"name":"源名称","api":"https://.../api.php/provide/vod/"}]</code></p>
+      <textarea id="importTextarea" rows="8" placeholder='[{"name": "我的资源站", "api": "https://example.com/api.php/provide/vod/"}]'></textarea>
+      <div class="modal-actions">
+        <button id="importConfirmBtn" class="btn-primary">确认导入</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 沉浸式播放器浮层 -->
+  <div id="playerOverlay" class="player-overlay hidden">
+    <div class="player-top">
+      <button id="playerBackBtn" class="btn-glass btn-sm">← 返回</button>
+      <div class="player-title-wrap">
+        <span id="playerTitle" class="player-title"></span>
+        <span id="playerEpName" class="player-ep"></span>
+      </div>
+      <div class="player-top-actions">
+        <button id="playerEpisodesToggle" class="btn-glass btn-sm">选集</button>
+      </div>
+    </div>
+
+    <div class="player-stage">
+      <video id="videoEl" controls playsinline autoplay></video>
+      <aside id="playerDrawer" class="player-drawer hidden">
+        <h3>剧集列表</h3>
+        <div id="playerEpList" class="player-ep-list"></div>
+      </aside>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="/app.js"></script>
+</body>
+</html>
